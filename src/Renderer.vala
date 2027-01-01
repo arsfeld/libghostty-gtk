@@ -152,7 +152,7 @@ namespace GhosttyGtk {
             cache = next;
             cache_generation = generation;
 
-            if (has_cursor) {
+            if (has_cursor && (owner.cursor_on || !owner.has_focus)) {
                 draw_cursor (s, cx, cy, cursor_style, has_cursor_color ? cursor_rgb : fg, bg);
             }
             engine.render_clean ();

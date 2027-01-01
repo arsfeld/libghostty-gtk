@@ -192,6 +192,36 @@ namespace GhosttyGtk {
         public Terminal () {
         }
 
+        /* ---- cursor blink (follows gtk-cursor-blink like VTE's SYSTEM mode) ---- */
+
+        /* A property, so the state lives in the private struct: a public or internal field would
+         * change the instance size that subclasses (compiled against the old header) rely on. */
+        internal bool cursor_on { get; set; default = true; }
+        private uint blink_id = 0;
+
+        /* Show the cursor and (re)start the blink cycle. The callers know the terminal has focus: has_focus is not set yet while the focus-enter event is delivered. */
+        internal void blink_restart () {
+            blink_stop ();
+            var settings = Gtk.Settings.get_default ();
+            if (!settings.gtk_cursor_blink) {
+                return;
+            }
+            var half = uint.max (200, (uint) settings.gtk_cursor_blink_time / 2);
+            blink_id = Timeout.add (half, () => {
+                cursor_on = !cursor_on;
+                queue_draw ();
+                return Source.CONTINUE;
+            });
+        }
+
+        internal void blink_stop () {
+            remove_source (ref blink_id);
+            if (!cursor_on) {
+                cursor_on = true;
+                queue_draw ();
+            }
+        }
+
         public override void dispose () {
             if (pty != null) {
                 pty.close ();
@@ -203,6 +233,7 @@ namespace GhosttyGtk {
             }
             remove_source (ref idle_id);
             remove_source (ref hold_timeout_id);
+            remove_source (ref blink_id);
             if (search != null) {
                 search.set_regex (null);
             }

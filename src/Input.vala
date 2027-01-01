@@ -159,6 +159,7 @@ namespace GhosttyGtk {
 
         private bool on_key_pressed (Gtk.EventControllerKey controller, uint keyval, uint keycode,
                                      Gdk.ModifierType state) {
+            terminal.blink_restart ();
             return key_press (controller.get_current_event (), keyval, keycode, state);
         }
 
@@ -557,10 +558,12 @@ namespace GhosttyGtk {
         }
 
         private void on_focus_enter () {
+            terminal.blink_restart ();
             focus_changed (true);
         }
 
         private void on_focus_leave () {
+            terminal.blink_stop ();
             focus_changed (false);
         }
 
