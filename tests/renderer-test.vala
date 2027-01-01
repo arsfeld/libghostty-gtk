@@ -264,6 +264,52 @@ static void test_text_over_background () {
     window.destroy ();
 }
 
+/* The controller of the terminal's that is of type T. */
+static T controller_of<T> (GhosttyGtk.Terminal t) {
+    var controllers = t.observe_controllers ();
+    for (var i = 0; i < controllers.get_n_items (); i++) {
+        var item = controllers.get_item (i);
+        if (item.get_type ().is_a (typeof (T))) {
+            return (T) item;
+        }
+    }
+    assert_not_reached ();
+}
+
+/* The cursor blinks while the terminal has focus and gtk-cursor-blink is on, and a key press shows it. */
+static void test_cursor_blink () {
+    var t = TestUtil.new_terminal ();
+    var window = TestUtil.present (t);
+    var settings = t.get_settings ();
+    settings.gtk_cursor_blink = true;
+    settings.gtk_cursor_blink_time = 400;
+    var focus = controller_of<Gtk.EventControllerFocus> (t);
+
+    focus.enter ();
+    assert_true (TestUtil.wait_until (() => !t.cursor_on));
+    assert_true (TestUtil.wait_until (() => t.cursor_on));
+
+    assert_true (TestUtil.wait_until (() => !t.cursor_on));
+    bool handled;
+    Signal.emit_by_name (controller_of<Gtk.EventControllerKey> (t), "key-pressed",
+                         Gdk.Key.Shift_L, 50, 0, out handled);
+    assert_true (t.cursor_on);
+
+    // Without focus it stays
+    assert_true (TestUtil.wait_until (() => !t.cursor_on));
+    focus.leave ();
+    assert_true (t.cursor_on);
+    TestUtil.run_for (500);
+    assert_true (t.cursor_on);
+
+    // Nor does it blink with the setting off
+    settings.gtk_cursor_blink = false;
+    focus.enter ();
+    TestUtil.run_for (500);
+    assert_true (t.cursor_on);
+    window.destroy ();
+}
+
 int main (string[] args) {
     Test.init (ref args);
     Gtk.init ();
@@ -277,5 +323,6 @@ int main (string[] args) {
     Test.add_func ("/renderer/runs-non-ascii", test_runs_non_ascii);
     Test.add_func ("/renderer/one-layout-per-run", test_one_layout_per_run);
     Test.add_func ("/renderer/text-over-background", test_text_over_background);
+    Test.add_func ("/renderer/cursor-blink", test_cursor_blink);
     return Test.run ();
 }
