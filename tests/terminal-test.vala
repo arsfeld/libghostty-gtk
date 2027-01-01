@@ -268,6 +268,44 @@ static void test_rows_survive_pruning () {
     assert_cmpfloat (t.vadjustment.lower, CompareOperator.GT, 0);
 }
 
+/* hovered_link follows the pointer, and the screen changing under it. */
+static void test_hovered_link () {
+    var t = TestUtil.new_terminal ();
+    var window = TestUtil.present (t);
+    var changes = 0;
+    t.notify["hovered-link"].connect (() => changes++);
+    var cw = t.get_char_width ();
+    var ch = t.get_char_height ();
+    var before = t.get_cursor ();
+
+    t.process_output ("\x1b]8;;https://example.org\x07here\x1b]8;;\x07".data);
+    TestUtil.run_for (100);
+    assert_null (t.hovered_link);
+    t.matcher.hover (cw / 2, ch / 2);
+    assert_cmpstr (t.hovered_link, CompareOperator.EQ, "https://example.org");
+    assert_cmpint (changes, CompareOperator.EQ, 1);
+
+    // Output takes the link away from under a still pointer
+    t.process_output ("\x1b[H\x1b[2J".data);
+    assert_true (TestUtil.wait_until (() => t.hovered_link == null));
+    assert_cmpint (changes, CompareOperator.EQ, 2);
+    assert_true (t.get_cursor () == before);
+
+    // Scrolling brings it back under the pointer, and leaving forgets it
+    t.process_output ("\x1b]8;;https://example.org\x07here\x1b]8;;\x07".data);
+    for (var i = 0; i < 40; i++) {
+        t.process_output ("\r\nline".data);
+    }
+    TestUtil.run_for (100);
+    assert_null (t.hovered_link);
+    t.vadjustment.value = 0;
+    assert_cmpstr (t.hovered_link, CompareOperator.EQ, "https://example.org");
+    t.matcher.leave ();
+    assert_null (t.hovered_link);
+    assert_cmpint (changes, CompareOperator.EQ, 4);
+    window.destroy ();
+}
+
 int main (string[] args) {
     Test.init (ref args);
     Gtk.init ();
@@ -283,5 +321,6 @@ int main (string[] args) {
     Test.add_func ("/terminal/one-draw-per-tick", test_one_draw_per_tick);
     Test.add_func ("/terminal/allow-hyperlink", test_allow_hyperlink);
     Test.add_func ("/terminal/rows-survive-pruning", test_rows_survive_pruning);
+    Test.add_func ("/terminal/hovered-link", test_hovered_link);
     return Test.run ();
 }

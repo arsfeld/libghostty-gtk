@@ -152,10 +152,32 @@ namespace GhosttyGtk {
             cache = next;
             cache_generation = generation;
 
+            draw_link_underline (s, fg);
+
             if (has_cursor) {
                 draw_cursor (s, cx, cy, cursor_style, has_cursor_color ? cursor_rgb : fg, bg);
             }
             engine.render_clean ();
+        }
+
+        /* Under the link the pointer is on, over the cached rows. */
+        private void draw_link_underline (Gtk.Snapshot s, uint32 fg) {
+            unowned Link? link = owner.matcher != null ? owner.matcher.hovered : null;
+            if (link == null) {
+                return;
+            }
+            var top = owner.engine.viewport_top;
+            var thickness = int.max (1, cell_h / 16);
+            for (var row = link.start_row; row <= link.end_row; row++) {
+                var y = (int) (row - top);
+                if (y < 0 || y >= (int) owner.engine.rows) {
+                    continue;
+                }
+                var from = row == link.start_row ? link.start_col : 0;
+                var to = row == link.end_row ? link.end_col : (int) owner.engine.cols;
+                s.append_color (rgba (fg), { { from * cell_w, (y + 1) * cell_h - thickness },
+                                             { (to - from) * cell_w, thickness } });
+            }
         }
 
         private void read_cursor_cell (Engine engine, uint16 cx) {

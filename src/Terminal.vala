@@ -85,6 +85,12 @@ namespace GhosttyGtk {
          * draws none. elementary uses it as its own Ctrl+click flag. */
         public bool allow_hyperlink { get; set; default = false; }
 
+        /* The link under the pointer (an OSC 8 hyperlink's URI, or the text a
+         * pattern matched), which is drawn underlined; null for none. */
+        public string? hovered_link {
+            get { return matcher != null && matcher.hovered != null ? matcher.hovered.uri : null; }
+        }
+
         public string window_title {
             get { return title; }
         }
@@ -349,10 +355,10 @@ namespace GhosttyGtk {
             matcher.remove_all ();
         }
 
-        /* The text of the match under (x, y), widget pixels, trying the
-         * patterns in the order they were added; null for none. tag is the
-         * pattern's, -1 for none. A match may span soft-wrapped rows, not
-         * a hard line break. */
+        /* The link under (x, y), widget pixels: the URI of an OSC 8 hyperlink,
+         * else the text matched by the patterns, tried in the order they were
+         * added; null for none. tag is the pattern's, -1 for a hyperlink or
+         * none. A match may span soft-wrapped rows, not a hard line break. */
         public string? check_match_at (double x, double y, out int tag) {
             return matcher.check (x, y, out tag);
         }
@@ -478,6 +484,9 @@ namespace GhosttyGtk {
         private void renderer_changed () {
             sync_adjustment ();
             if (!engine.held) {
+                if (matcher != null) {
+                    matcher.update ();
+                }
                 queue_draw ();
             }
         }

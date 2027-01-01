@@ -704,6 +704,28 @@ namespace GhosttyGtk {
             return (owned) text.str;
         }
 
+        /* The URI of the OSC 8 hyperlink on a cell (absolute row), or null. */
+        public string? hyperlink_at (long abs_row, int col) {
+            var total = (long) get_size (GhosttyVt.TerminalData.TOTAL_ROWS);
+            GhosttyVt.GridRef cell_ref;
+            if (terminal == null || abs_row < 0 || abs_row >= total || col < 0 || col >= (int) cols) {
+                return null;
+            }
+            if (!grid_ref_at (abs_row, col, out cell_ref)) {
+                return null;
+            }
+            size_t len = 0;
+            if (GhosttyVt.grid_ref_hyperlink_uri (cell_ref, null, 0, out len) != GhosttyVt.Result.OUT_OF_SPACE) {
+                return null;
+            }
+            var buf = new uint8[len];
+            if (GhosttyVt.grid_ref_hyperlink_uri (cell_ref, buf, len, out len) != GhosttyVt.Result.SUCCESS) {
+                return null;
+            }
+            var uri = buffer_to_string (buf, len);
+            return uri.validate () ? uri : null;
+        }
+
         /* Whether an absolute row is soft-wrapped: its text goes on in the
          * next row. False out of range. */
         public bool row_wrapped (long abs_row) {

@@ -264,6 +264,36 @@ static void test_text_over_background () {
     window.destroy ();
 }
 
+/* The link under the pointer is underlined, on both rows it wraps over, and only while hovered. */
+static void test_link_underline () {
+    var t = TestUtil.new_terminal ();
+    var window = TestUtil.present (t);
+    set_test_colors (t);
+    // Spaces in the link, so that only the underline can put ink in them
+    t.process_output ((string.nfill (78, ' ') + "\x1b]8;;https://example.org\x07    \x1b]8;;\x07").data);
+    TestUtil.run_for (100);
+    var cw = (int) t.get_char_width ();
+    var ch = (int) t.get_char_height ();
+
+    var px = new Pixels (t);
+    assert_cmphex (px.at (78 * cw + cw / 2, ch - 1), CompareOperator.EQ, 0x000000);
+
+    t.matcher.hover (78 * cw + cw / 2, ch / 2);
+    TestUtil.run_for (100);
+    px = new Pixels (t);
+    assert_cmphex (px.at (78 * cw + cw / 2, ch - 1), CompareOperator.NE, 0x000000);
+    assert_cmphex (px.at (1 * cw + cw / 2, 2 * ch - 1), CompareOperator.NE, 0x000000);
+    assert_cmphex (px.at (77 * cw + cw / 2, ch - 1), CompareOperator.EQ, 0x000000);
+    // (column 2 holds the cursor)
+    assert_cmphex (px.at (3 * cw + cw / 2, 2 * ch - 1), CompareOperator.EQ, 0x000000);
+
+    t.matcher.leave ();
+    TestUtil.run_for (100);
+    px = new Pixels (t);
+    assert_cmphex (px.at (78 * cw + cw / 2, ch - 1), CompareOperator.EQ, 0x000000);
+    window.destroy ();
+}
+
 int main (string[] args) {
     Test.init (ref args);
     Gtk.init ();
@@ -277,5 +307,6 @@ int main (string[] args) {
     Test.add_func ("/renderer/runs-non-ascii", test_runs_non_ascii);
     Test.add_func ("/renderer/one-layout-per-run", test_one_layout_per_run);
     Test.add_func ("/renderer/text-over-background", test_text_over_background);
+    Test.add_func ("/renderer/link-underline", test_link_underline);
     return Test.run ();
 }

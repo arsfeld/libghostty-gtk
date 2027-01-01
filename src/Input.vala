@@ -322,6 +322,13 @@ namespace GhosttyGtk {
                     var tracking = terminal.engine.mouse_tracking
                                    && !(Gdk.ModifierType.SHIFT_MASK in state);
                     pointer_owner = tracking ? Owner.PROGRAM : Owner.SELECTION;
+                    // Ctrl+click and right-click on a link are for the link,
+                    // which the program is not to act on as well.
+                    var for_link = button == Gdk.BUTTON_SECONDARY
+                                   || (button == Gdk.BUTTON_PRIMARY && Gdk.ModifierType.CONTROL_MASK in state);
+                    if (tracking && for_link && terminal.check_match_at (x, y, null) != null) {
+                        pointer_owner = Owner.NONE;
+                    }
                     n_press = clicks;
                 }
                 held_buttons |= bit;
@@ -389,7 +396,8 @@ namespace GhosttyGtk {
                 selection_event (PointerPhase.DRAG, col, row, held_button (), state, n_press, x, y);
                 return;
             }
-            if (!terminal.engine.mouse_tracking) {
+            // A press kept from the program is not followed by its drag
+            if (!terminal.engine.mouse_tracking || (pointer_owner == Owner.NONE && held_buttons != 0)) {
                 return;
             }
             // One report per cell, as VTE sends.

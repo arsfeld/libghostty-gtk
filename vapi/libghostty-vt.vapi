@@ -250,6 +250,12 @@ namespace GhosttyVt {
 
     /* buf_len and written count codepoints; OUT_OF_SPACE sets written to
      * the count needed. */
+    /* written: the URI's length in bytes; OUT_OF_SPACE sets it to the size
+     * needed, and a cell with no hyperlink gives SUCCESS and 0. */
+    [CCode (cname = "ghostty_grid_ref_hyperlink_uri")]
+    public static Result grid_ref_hyperlink_uri (GridRef grid_ref, [CCode (array_length = false)] uint8[]? buf,
+                                                 size_t buf_len, out size_t written);
+
     [CCode (cname = "ghostty_grid_ref_graphemes")]
     public static Result grid_ref_graphemes (GridRef grid_ref, [CCode (array_length = false)] uint32[]? buf,
                                              size_t buf_len, out size_t written);
