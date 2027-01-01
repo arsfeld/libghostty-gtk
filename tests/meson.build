@@ -45,6 +45,6 @@ foreach name : ['terminal-test', 'renderer-test', 'input-test', 'selection-test'
     args: ['--tap'],
     protocol: 'tap',
     env: ['GSK_RENDERER=cairo', 'GTK_A11Y=none', 'GDK_DEBUG=no-portals',
-          'GSETTINGS_BACKEND=memory'],
+          'GSETTINGS_BACKEND=memory', 'GSETTINGS_SCHEMA_DIR=' + meson.project_build_root() / 'data'],
   )
 endforeach

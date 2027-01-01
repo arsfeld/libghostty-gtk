@@ -175,6 +175,20 @@ static void test_resize () {
     assert_cmpint (engine.rows, CompareOperator.EQ, 10);
 }
 
+/* OSC 8 puts a URI on the cells it is written around, and on no others. */
+static void test_hyperlink () {
+    var engine = make ();
+    feed (engine, "a \x1b]8;;https://example.org/x\x07link\x1b]8;;\x07 b");
+    assert_null (engine.hyperlink_at (0, 1));
+    assert_cmpstr (engine.hyperlink_at (0, 2), CompareOperator.EQ, "https://example.org/x");
+    assert_cmpstr (engine.hyperlink_at (0, 5), CompareOperator.EQ, "https://example.org/x");
+    assert_null (engine.hyperlink_at (0, 6));
+    // Out of range, either way
+    assert_null (engine.hyperlink_at (-1, 0));
+    assert_null (engine.hyperlink_at (1000, 0));
+    assert_null (engine.hyperlink_at (0, 80));
+}
+
 int main (string[] args) {
     Test.init (ref args);
     Test.add_func ("/engine/text", test_text);
@@ -191,5 +205,6 @@ int main (string[] args) {
     Test.add_func ("/engine/da1", test_da1);
     Test.add_func ("/engine/scrollback", test_scrollback);
     Test.add_func ("/engine/resize", test_resize);
+    Test.add_func ("/engine/hyperlink", test_hyperlink);
     return Test.run ();
 }

@@ -107,11 +107,29 @@ namespace GhosttyGtk {
     }
 
     /*
-     * The patterns registered with match_add_regex (), tried in the order
-     * they were added, over the text of the line under the pointer: its
-     * row and the rows soft-wrapped onto it, so a long URL is one match. A
-     * hard line break ends a line.
+     * The links under the pointer: OSC 8 hyperlinks the program set, and the
+     * patterns registered with match_add_regex (), tried in the order they
+     * were added, over the text of the line under the pointer: its row and
+     * the rows soft-wrapped onto it, so a long URL is one match. A hard line
+     * break ends a line.
      */
+    /* A link and the cells it covers, from (start_row, start_col) up to, not
+     * including, end_col of end_row. Rows are absolute. */
+    internal class Link : Object {
+        public string uri;
+        public int tag = -1;
+        public string? cursor_name = null;
+        public long start_row;
+        public int start_col;
+        public long end_row;
+        public int end_col;
+
+        public bool same (Link other) {
+            return uri == other.uri && start_row == other.start_row && start_col == other.start_col
+                   && end_row == other.end_row && end_col == other.end_col;
+        }
+    }
+
     internal class Matcher : Object {
         private class Entry {
             public int tag;
@@ -125,6 +143,15 @@ namespace GhosttyGtk {
         private unowned Terminal terminal;
         private List<Entry> entries = new List<Entry> ();
         private int next_tag = 0;
+
+        private bool pointer_inside = false;
+        private double pointer_x = 0;
+        private double pointer_y = 0;
+        /* The cursor to put back when the pointer leaves a link. */
+        private Gdk.Cursor? plain_cursor = null;
+
+        /* The link under the pointer, which is underlined; null for none. */
+        public Link? hovered { get; private set; default = null; }
 
         public Matcher (Terminal terminal) {
             this.terminal = terminal;
@@ -141,6 +168,7 @@ namespace GhosttyGtk {
             entry.tag = next_tag++;
             entry.regex = regex.compiled;
             entries.append (entry);
+            update ();
             return entry.tag;
         }
 
@@ -154,33 +182,53 @@ namespace GhosttyGtk {
 
         public void remove_all () {
             entries = new List<Entry> ();
-            terminal.set_cursor (null);
+            update ();
         }
 
-        /* The match covering the cell at (x, y), widget pixels; tag is its
-         * pattern's tag, -1 for none. */
+        /* The link covering the cell at (x, y), widget pixels; tag is its
+         * pattern's tag, -1 for an OSC 8 hyperlink or none. */
         public string? check (double x, double y, out int tag) {
-            unowned Entry? entry;
-            var text = match_at (x, y, out entry);
-            tag = entry != null ? entry.tag : -1;
-            return text;
+            var link = find (x, y);
+            tag = link != null ? link.tag : -1;
+            return link != null ? link.uri : null;
         }
 
-        /* Shows the cursor of the match under (x, y), if any. */
+        /* The pointer is at (x, y): underlines the link there, if any. */
         public void hover (double x, double y) {
-            if (entries.length () == 0) {
+            pointer_inside = true;
+            pointer_x = x;
+            pointer_y = y;
+            update ();
+        }
+
+        public void leave () {
+            pointer_inside = false;
+            update ();
+        }
+
+        /* Looks again under the pointer, as the screen may have changed. */
+        public void update () {
+            var link = pointer_inside ? find (pointer_x, pointer_y) : null;
+            if (link == null ? hovered == null : hovered != null && link.same (hovered)) {
                 return;
             }
-            unowned Entry? entry;
-            match_at (x, y, out entry);
-            terminal.set_cursor_from_name (entry != null ? entry.cursor_name : null);
+            var uri_changed = (link != null ? link.uri : null) != (hovered != null ? hovered.uri : null);
+            if (hovered == null) {
+                plain_cursor = terminal.get_cursor ();
+            }
+            hovered = link;
+            if (link != null && link.cursor_name != null) {
+                terminal.set_cursor_from_name (link.cursor_name);
+            } else {
+                terminal.set_cursor (plain_cursor);
+            }
+            if (uri_changed) {
+                terminal.notify_property ("hovered-link");
+            }
+            terminal.queue_draw ();
         }
 
-        private string? match_at (double x, double y, out unowned Entry? found) {
-            found = null;
-            if (entries.length () == 0) {
-                return null;
-            }
+        private Link? find (double x, double y) {
             var cw = double.max (terminal.get_char_width (), 1);
             var ch = double.max (terminal.get_char_height (), 1);
             var col = (long) Math.floor (x / cw);
@@ -189,9 +237,59 @@ namespace GhosttyGtk {
             if (col < 0 || col >= engine.cols || row < 0 || row >= engine.rows) {
                 return null;
             }
+            var abs_row = engine.viewport_top + row;
+            var uri = engine.hyperlink_at (abs_row, (int) col);
+            return uri != null ? hyperlink (uri, abs_row, (int) col) : match (abs_row, (int) col);
+        }
+
+        /* The run of cells around (row, col) that link to uri. */
+        private Link hyperlink (string uri, long row, int col) {
+            var engine = terminal.engine;
+            var link = new Link ();
+            link.uri = uri;
+            link.cursor_name = "pointer";
+
+            long r = row;
+            int c = col;
+            while (true) {
+                long before_row = c > 0 ? r : r - 1;
+                int before_col = c > 0 ? c - 1 : (int) engine.cols - 1;
+                if ((c == 0 && (r <= row - MAX_WRAPPED_ROWS || !engine.row_wrapped (before_row)))
+                    || engine.hyperlink_at (before_row, before_col) != uri) {
+                    break;
+                }
+                r = before_row;
+                c = before_col;
+            }
+            link.start_row = r;
+            link.start_col = c;
+
+            r = row;
+            c = col;
+            while (true) {
+                var at_end = c + 1 >= (int) engine.cols;
+                long after_row = at_end ? r + 1 : r;
+                int after_col = at_end ? 0 : c + 1;
+                if ((at_end && (r >= row + MAX_WRAPPED_ROWS || !engine.row_wrapped (r)))
+                    || engine.hyperlink_at (after_row, after_col) != uri) {
+                    break;
+                }
+                r = after_row;
+                c = after_col;
+            }
+            link.end_row = r;
+            link.end_col = c + 1;
+            return link;
+        }
+
+        /* The match of a registered pattern that covers (abs_row, col). */
+        private Link? match (long abs_row, int col) {
+            if (entries.length () == 0) {
+                return null;
+            }
+            var engine = terminal.engine;
             // The whole soft-wrapped line the cell is in, so a URL longer
             // than the terminal is wide is still one match.
-            var abs_row = engine.viewport_top + row;
             var first = abs_row;
             while (first > abs_row - MAX_WRAPPED_ROWS && engine.row_wrapped (first - 1)) {
                 first--;
@@ -201,15 +299,22 @@ namespace GhosttyGtk {
                 last++;
             }
             var line = new StringBuilder ();
+            // The byte in the line where each cell starts, row after row
+            var cells = new Array<int> ();
+            var cols = (int) engine.cols;
             var at = -1;
             for (var r = first; r <= last; r++) {
                 int[] offsets;
                 var text = engine.row_text (r, out offsets);
+                if (offsets.length <= cols) {
+                    return null;
+                }
                 if (r == abs_row) {
-                    if (offsets.length <= col) {
-                        return null;
-                    }
                     at = (int) line.len + offsets[col];
+                }
+                for (var c = 0; c < cols; c++) {
+                    int offset = (int) line.len + offsets[c];
+                    cells.append_val (offset);
                 }
                 line.append (text);
             }
@@ -225,8 +330,23 @@ namespace GhosttyGtk {
                 while (info.matches ()) {
                     int start, end;
                     if (info.fetch_pos (0, out start, out end) && start <= at && at < end) {
-                        found = entry;
-                        return info.fetch (0);
+                        var link = new Link ();
+                        link.uri = info.fetch (0);
+                        link.tag = entry.tag;
+                        link.cursor_name = entry.cursor_name;
+                        var from = 0;
+                        while (from < cells.length - 1 && cells.index (from) < start) {
+                            from++;
+                        }
+                        var to = from;
+                        while (to < cells.length && cells.index (to) < end) {
+                            to++;
+                        }
+                        link.start_row = first + from / cols;
+                        link.start_col = from % cols;
+                        link.end_row = first + (to - 1) / cols;
+                        link.end_col = (to - 1) % cols + 1;
+                        return link;
                     }
                     try {
                         info.next ();
@@ -243,9 +363,7 @@ namespace GhosttyGtk {
         }
 
         private void on_leave () {
-            if (entries.length () > 0) {
-                terminal.set_cursor (null);
-            }
+            leave ();
         }
     }
 }

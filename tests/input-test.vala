@@ -365,6 +365,37 @@ static void test_focus_out_forgets_keys () {
     assert_cmpstr (sent.text (), CompareOperator.EQ, esc ("[27u"));
 }
 
+/* With the mouse tracked, Ctrl+click and right-click on a link stay with the link. */
+static void test_link_not_sent () {
+    var t = terminal ();
+    var window = TestUtil.present (t);
+    var sent = new Sent (t.input);
+    var cw = (double) t.get_char_width ();
+    var ch = (double) t.get_char_height ();
+    t.process_output ("\x1b]8;;https://example.org\x07link\x1b]8;;\x07 text".data);
+    t.process_output (esc ("[?1002h").data);
+    t.process_output (esc ("[?1006h").data);
+    TestUtil.run_for (100);
+
+    uint[] buttons = { Gdk.BUTTON_PRIMARY, Gdk.BUTTON_SECONDARY };
+    foreach (var button in buttons) {
+        var state = button == Gdk.BUTTON_PRIMARY ? Gdk.ModifierType.CONTROL_MASK : (Gdk.ModifierType) 0;
+        t.input.button (true, button, cw / 2, ch / 2, state, 1);
+        t.input.motion (6 * cw + cw / 2, ch / 2, state);
+        t.input.button (false, button, 6 * cw + cw / 2, ch / 2, state, 1);
+        assert_cmpuint (sent.bytes.len, CompareOperator.EQ, 0);
+    }
+
+    // A plain click on the link, and a Ctrl+click beside it, are the program's
+    t.input.button (true, Gdk.BUTTON_PRIMARY, cw / 2, ch / 2, 0, 1);
+    t.input.button (false, Gdk.BUTTON_PRIMARY, cw / 2, ch / 2, 0, 1);
+    assert_cmpuint (sent.bytes.len, CompareOperator.GT, 0);
+    sent.clear ();
+    t.input.button (true, Gdk.BUTTON_PRIMARY, 7 * cw + cw / 2, ch / 2, Gdk.ModifierType.CONTROL_MASK, 1);
+    assert_cmpuint (sent.bytes.len, CompareOperator.GT, 0);
+    window.destroy ();
+}
+
 public static int main (string[] args) {
     Test.init (ref args);
     Gtk.init ();
@@ -386,5 +417,6 @@ public static int main (string[] args) {
     Test.add_func ("/input/cancelled-press", test_cancelled_press);
     Test.add_func ("/input/stale-button-dropped", test_stale_button_dropped);
     Test.add_func ("/input/focus-out-forgets-keys", test_focus_out_forgets_keys);
+    Test.add_func ("/input/link-not-sent", test_link_not_sent);
     return Test.run ();
 }

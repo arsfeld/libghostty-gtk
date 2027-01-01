@@ -7,7 +7,7 @@ a rename; see the `libghostty-gtk` branch of
 [arsfeld/elementary-terminal](https://github.com/arsfeld/elementary-terminal).
 
 libghostty-gtk draws with GtkSnapshot and does its own PTY, input (keyboard, IME, mouse,
-paste), selection, OSC 52 clipboard, search and URL matching. libghostty-vt
+paste), selection, OSC 52 clipboard, search, and URL matching and OSC 8 hyperlinks, underlined under the pointer. libghostty-vt
 provides parsing and terminal state only.
 
 ## Installing

@@ -136,6 +136,66 @@ static void test_bad_regex () {
     }
 }
 
+static void add_url_pattern (GhosttyGtk.Terminal t) {
+    try {
+        var tag = t.match_add_regex (new GhosttyGtk.Regex.for_match ("https?://[^ ]+", -1, 0), 0);
+        t.match_set_cursor_name (tag, "pointer");
+    } catch (Error e) {
+        assert_no_error (e);
+    }
+}
+
+/* An OSC 8 hyperlink needs no pattern, wins over one, and covers exactly its own cells. */
+static void test_hyperlink () {
+    var t = TestUtil.new_terminal ();
+    t.process_output ("go \x1b]8;;https://example.org/target\x07http://shown\x1b]8;;\x07 now".data);
+    add_url_pattern (t);
+    var cw = t.get_char_width ();
+    var ch = t.get_char_height ();
+
+    int tag = 7;
+    assert_cmpstr (t.check_match_at (5 * cw + cw / 2, ch / 2, out tag), CompareOperator.EQ,
+                   "https://example.org/target");
+    assert_cmpint (tag, CompareOperator.EQ, -1);
+
+    t.matcher.hover (5 * cw + cw / 2, ch / 2);
+    var link = t.matcher.hovered;
+    assert_cmpint ((int) link.start_col, CompareOperator.EQ, 3);
+    assert_cmpint ((int) link.end_col, CompareOperator.EQ, 15);
+    assert_cmpstr (t.get_cursor ().get_name (), CompareOperator.EQ, "pointer");
+}
+
+/* A hyperlink and a match that wrap are one link from any of their rows. */
+static void test_link_wrapped () {
+    var t = TestUtil.new_terminal ();
+    add_url_pattern (t);
+    var url = "https://example.org/" + string.nfill (100, 'a');
+    var text = string.nfill (100, 'b');
+    t.process_output (("see " + url + " now\r\n\x1b]8;;file:///tmp/x\x07" + text + "\x1b]8;;\x07").data);
+    var cw = t.get_char_width ();
+    var ch = t.get_char_height ();
+
+    t.matcher.hover (5 * cw + cw / 2, ch + ch / 2);
+    var link = t.matcher.hovered;
+    assert_cmpstr (link.uri, CompareOperator.EQ, url);
+    assert_cmpint ((int) link.start_row, CompareOperator.EQ, 0);
+    assert_cmpint (link.start_col, CompareOperator.EQ, 4);
+    assert_cmpint ((int) link.end_row, CompareOperator.EQ, 1);
+    assert_cmpint (link.end_col, CompareOperator.EQ, 44);
+
+    // From the first row of the hyperlink, then from its second
+    double[] rows = { 2, 3 };
+    foreach (var row in rows) {
+        t.matcher.hover (2 * cw + cw / 2, row * ch + ch / 2);
+        link = t.matcher.hovered;
+        assert_cmpstr (link.uri, CompareOperator.EQ, "file:///tmp/x");
+        assert_cmpint ((int) link.start_row, CompareOperator.EQ, 2);
+        assert_cmpint (link.start_col, CompareOperator.EQ, 0);
+        assert_cmpint ((int) link.end_row, CompareOperator.EQ, 3);
+        assert_cmpint (link.end_col, CompareOperator.EQ, 20);
+    }
+}
+
 public static int main (string[] args) {
     Test.init (ref args);
     Gtk.init ();
@@ -146,5 +206,7 @@ public static int main (string[] args) {
     Test.add_func ("/match/url", test_url);
     Test.add_func ("/match/bad-regex", test_bad_regex);
     Test.add_func ("/match/url-wrapped", test_url_wrapped);
+    Test.add_func ("/match/hyperlink", test_hyperlink);
+    Test.add_func ("/match/link-wrapped", test_link_wrapped);
     return Test.run ();
 }
